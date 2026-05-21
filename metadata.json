@@ -1,0 +1,6 @@
+{
+  "name": "YukiHost",
+  "description": "A modern cloud host VPS dashboard & server bot safety manager created by Sudeep.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
