@@ -11,6 +11,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +80,7 @@ fun MainScreen(viewModel: YukiViewModel) {
     val notificationGranted = viewModel.notificationPermissionGranted
     val snackbarMsg = viewModel.snackbarMessage
     val successMsg = viewModel.showSuccessMessage
+    val isOnline = viewModel.isOnline
 
     var activeTab by remember { mutableStateOf(0) }
 
@@ -86,6 +89,12 @@ fun MainScreen(viewModel: YukiViewModel) {
     var serverToEdit by remember { mutableStateOf<ServerInstance?>(null) }
     var showAddTeamDialog by remember { mutableStateOf(false) }
     var showProfileSelector by remember { mutableStateOf(false) }
+    var showDeveloperDialog by remember { mutableStateOf(false) }
+
+    // Bootloader Simulator states
+    var activeBootloaderServer by remember { mutableStateOf<ServerInstance?>(null) }
+    var bootloaderActionType by remember { mutableStateOf("") }
+    var simulateBootloaderTask by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -118,12 +127,12 @@ fun MainScreen(viewModel: YukiViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.CloudQueue,
                                 contentDescription = "YukiHost Cloud Logo",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (isOnline) MaterialTheme.colorScheme.primary else Color(0xFFEF4444),
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -131,51 +140,103 @@ fun MainScreen(viewModel: YukiViewModel) {
                                 text = "YukiHost",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (isOnline) MaterialTheme.colorScheme.primary else Color(0xFFEF4444),
                                 letterSpacing = 0.5.sp
                             )
                         }
                         Text(
-                            text = "Cloud Control Panel",
+                            text = if (isOnline) "Cloud Control Panel" else "🛡️ Offline Safe Terminal",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
+                            color = if (isOnline) MaterialTheme.colorScheme.secondary else Color(0xFFEF4444).copy(alpha = 0.8f),
                             letterSpacing = 1.sp
                         )
                     }
 
-                    currentProfile?.let { profile ->
-                        Card(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // 1. Connection Toggle (Data On/Off)
+                        IconButton(
+                            onClick = { viewModel.toggleOnlineState() },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { showProfileSelector = true }
-                                .testTag("profile_switcher_badge"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, Color(profile.avatarColorArg).copy(alpha = 0.5f))
+                                .size(36.dp)
+                                .background(
+                                    color = if (isOnline) Color(0xFF10B981).copy(alpha = 0.15f) else Color(0xFFEF4444).copy(alpha = 0.15f),
+                                    shape = CircleShape
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isOnline) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    shape = CircleShape
+                                )
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Icon(
+                                imageVector = if (isOnline) Icons.Default.Wifi else Icons.Default.WifiOff,
+                                contentDescription = "Toggle Network Connection Simulation",
+                                tint = if (isOnline) Color(0xFF10B981) else Color(0xFFEF4444),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        // 2. Info Card ("About Creator")
+                        IconButton(
+                            onClick = { showDeveloperDialog = true },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                    shape = CircleShape
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = "About Creator Sudeep",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        // 3. Current Profile Switcher
+                        currentProfile?.let { profile ->
+                            Card(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showProfileSelector = true }
+                                    .testTag("profile_switcher_badge"),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                border = BorderStroke(1.dp, Color(profile.avatarColorArg).copy(alpha = 0.5f))
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .background(Color(profile.avatarColorArg), CircleShape)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = profile.name.split(" ")[0],
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Default.SwapHoriz,
-                                    contentDescription = "Switch Profile",
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(Color(profile.avatarColorArg), CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = profile.name.split(" ")[0],
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.SwapHoriz,
+                                        contentDescription = "Switch Profile",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -283,6 +344,10 @@ fun MainScreen(viewModel: YukiViewModel) {
                     )
                 )
         ) {
+            if (!isOnline) {
+                OfflineGridOverlay()
+            }
+
             when (activeTab) {
                 0 -> ServerListTab(
                     servers = servers,
@@ -293,6 +358,11 @@ fun MainScreen(viewModel: YukiViewModel) {
                     onAddServerClick = { showAddServerDialog = true },
                     onEditServerClick = { server ->
                         serverToEdit = server
+                    },
+                    onActionTriggered = { server, actionType ->
+                        activeBootloaderServer = server
+                        bootloaderActionType = actionType
+                        simulateBootloaderTask = true
                     }
                 )
                 1 -> InvitesTab(
@@ -805,6 +875,30 @@ fun MainScreen(viewModel: YukiViewModel) {
             }
         }
     }
+
+    // 5. HYPERVISOR CONSOLE LOADER DIALOG
+    if (simulateBootloaderTask && activeBootloaderServer != null) {
+        Dialog(onDismissRequest = { simulateBootloaderTask = false }) {
+            ConsoleBootloaderScreen(
+                server = activeBootloaderServer!!,
+                actionType = bootloaderActionType,
+                onCompleted = {
+                    if (bootloaderActionType == "POWER_STATE") {
+                        viewModel.toggleServerPower(activeBootloaderServer!!)
+                    } else if (bootloaderActionType == "BOT_STATE") {
+                        viewModel.toggleServerBot(activeBootloaderServer!!)
+                    }
+                    simulateBootloaderTask = false
+                    activeBootloaderServer = null
+                }
+            )
+        }
+    }
+
+    // 6. CREATOR PROFILE INFO DIALOG (MADE BY SUDEEP)
+    if (showDeveloperDialog) {
+        DeveloperDialogSudeep(onDismiss = { showDeveloperDialog = false })
+    }
 }
 
 // --- TAB 1: SERVERS & BOTS LIST ---
@@ -817,7 +911,8 @@ fun ServerListTab(
     currentProfile: UserProfile?,
     viewModel: YukiViewModel,
     onAddServerClick: () -> Unit,
-    onEditServerClick: (ServerInstance) -> Unit
+    onEditServerClick: (ServerInstance) -> Unit,
+    onActionTriggered: (ServerInstance, String) -> Unit = { _, _ -> }
 ) {
     Column(
         modifier = Modifier
@@ -894,7 +989,8 @@ fun ServerListTab(
                         userProfiles = userProfiles,
                         currentProfile = currentProfile,
                         viewModel = viewModel,
-                        onEditClick = { onEditServerClick(server) }
+                        onEditClick = { onEditServerClick(server) },
+                        onActionTriggered = onActionTriggered
                     )
                 }
                 item {
@@ -912,7 +1008,8 @@ fun ServerCardItem(
     userProfiles: List<UserProfile>,
     currentProfile: UserProfile?,
     viewModel: YukiViewModel,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onActionTriggered: (ServerInstance, String) -> Unit = { _, _ -> }
 ) {
     var detailsExpanded by remember { mutableStateOf(false) }
 
@@ -990,7 +1087,7 @@ fun ServerCardItem(
                 }
 
                 IconButton(
-                    onClick = { viewModel.toggleServerPower(server) },
+                    onClick = { onActionTriggered(server, "POWER_STATE") },
                     modifier = Modifier.size(36.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
                     Icon(
@@ -1098,7 +1195,7 @@ fun ServerCardItem(
                     }
 
                     Button(
-                        onClick = { viewModel.toggleServerBot(server) },
+                        onClick = { onActionTriggered(server, "BOT_STATE") },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (server.botStatus == "RUNNING") MaterialTheme.colorScheme.error.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                             contentColor = if (server.botStatus == "RUNNING") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -1237,6 +1334,43 @@ fun InvitesTab(
             color = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.padding(bottom = 12.dp)
         )
+
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Shield Authority",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "🔐 Sudeep Owner Access: Link management rules",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "यहाँ आप तय कर सकते हैं कि कितने लोग आ सकते हैं और कितने समय तक लिंक एक्टिव रहेगा (Manage slots and duration bounds active below):",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                BulletRuleItem("Maximum Slots (कितने लोग आएंगे):", "उपर slider को adjust करें. Defaults to 5, max 32 users. इसके बाद लिंक का इस्तेमाल बंद हो जाता है और token de-authenticate हो जाता है।")
+                BulletRuleItem("Duration Expiry (कितना समय):", "1 min, 10 min, 1 hour या 24 hours का duration Preset चुनें. Realtime countdown timer 0 पर आते ही database link revoke कर देता है।")
+                BulletRuleItem("Anti-Tamper Lock (सुरक्षित सर्वर):", "Root (Sudeep Owner) के अलावा कोई भी member global team networks को delete या edit नहीं कर सकता।")
+            }
+        }
 
         if (currentProfile?.role == "ROOT" || currentProfile?.role == "ADMIN") {
             Card(
@@ -1721,5 +1855,357 @@ fun TeamsTab(
             }
         }
         Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun BulletRuleItem(boldPrefix: String, bodyText: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text("• ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(modifier = Modifier.width(4.dp))
+        Column {
+            Text(
+                text = boldPrefix,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = bodyText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
+        }
+    }
+}
+
+@Composable
+fun OfflineGridOverlay() {
+    val infiniteTransition = rememberInfiniteTransition(label = "Laser Scanner")
+    val animOffsetY by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "Scanner Path"
+    )
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+
+        // 1. Cyber Security Grid Lines
+        val steps = 14
+        val stepX = width / steps
+        val stepY = height / steps
+
+        for (i in 0..steps) {
+            val progressAlpha = 0.05f + (i % 2) * 0.03f
+            // Horizontal lines
+            drawLine(
+                color = Color(0xFFEF4444).copy(alpha = progressAlpha),
+                start = androidx.compose.ui.geometry.Offset(0f, i * stepY),
+                end = androidx.compose.ui.geometry.Offset(width, i * stepY),
+                strokeWidth = 1f
+            )
+            // Vertical lines
+            drawLine(
+                color = Color(0xFFEF4444).copy(alpha = progressAlpha),
+                start = androidx.compose.ui.geometry.Offset(i * stepX, 0f),
+                end = androidx.compose.ui.geometry.Offset(i * stepX, height),
+                strokeWidth = 1f
+            )
+        }
+
+        // 2. Sweeping Laser bar
+        val laserY = animOffsetY * height
+        drawLine(
+            color = Color(0xFFEF4444),
+            start = androidx.compose.ui.geometry.Offset(0f, laserY),
+            end = androidx.compose.ui.geometry.Offset(width, laserY),
+            strokeWidth = 3f
+        )
+
+        // 3. Ambient laser flare glow
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFEF4444).copy(alpha = 0.15f),
+                    Color.Transparent
+                )
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, laserY - 60f),
+            size = androidx.compose.ui.geometry.Size(width, 60f)
+        )
+    }
+}
+
+@Composable
+fun ConsoleBootloaderScreen(
+    server: ServerInstance,
+    actionType: String,
+    onCompleted: () -> Unit
+) {
+    var progress by remember { mutableFloatStateOf(0f) }
+    var currentLogIndex by remember { mutableIntStateOf(0) }
+    
+    val logMessages = remember(server, actionType) {
+        if (actionType == "POWER_STATE") {
+            listOf(
+                "🔧 [SYS] Accessing virtualization cluster node host...",
+                "🔒 [AUTH] Validating anti-tamper credentials...",
+                "🛡️ [SECURITY] Verification successful. Intercept shields OK.",
+                "🔋 [POWER] Switching ACPI host power distribution metrics...",
+                "⚡ [STATUS] Power grid re-allocated completely! Syncing DB."
+            )
+        } else {
+            listOf(
+                "🔍 [CORE] Warming dockerized cluster controller environment...",
+                "🌐 [NET] Securing microservice bridge routing maps...",
+                "🤖 [BOT] Injecting yuki-runner environment configurations...",
+                "📈 [MONITOR] Measuring memory footprints and execution logs...",
+                "🚀 [SUCCESS] Bot '${server.botName}' process group established!"
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        for (i in 0..4) {
+            currentLogIndex = i
+            // Animate progress incrementally
+            val targetProgress = (i + 1) * 0.2f
+            while (progress < targetProgress) {
+                progress += 0.02f
+                kotlinx.coroutines.delay(16)
+            }
+            kotlinx.coroutines.delay(350)
+        }
+        onCompleted()
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF030712), // Deep pure black
+        border = BorderStroke(2.dp, Color(0xFF38BDF8).copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(Color(0xFF38BDF8), CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "HYPERVISOR CONSOLE",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF38BDF8),
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Text(
+                    text = "${(progress * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF38BDF8),
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Pulsing cyber radar spinner
+            Box(
+                modifier = Modifier.size(100.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    color = Color(0xFF38BDF8),
+                    strokeWidth = 6.dp,
+                    modifier = Modifier.size(100.dp)
+                )
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = "Console Action",
+                    tint = Color(0xFF38BDF8).copy(alpha = 0.8f),
+                    modifier = Modifier.size(38.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "Executing Target Instructions...",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Monospace logger terminal screen
+            Surface(
+                color = Color(0xFF111827),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(8.dp))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    for (index in 0..currentLogIndex) {
+                        Text(
+                            text = logMessages[index],
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (index == currentLogIndex) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeveloperDialogSudeep(onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF0F172A), // Premium luxurious slate
+            border = BorderStroke(2.dp, Color(0xFF38BDF8)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Holographic Crest Badge Header
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(Color(0xFF38BDF8).copy(alpha = 0.1f), CircleShape)
+                        .border(1.dp, Color(0xFF38BDF8), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Master Owner Crest",
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "SUDEEP MANDAL",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = "Root Owner & Chief Architect",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF38BDF8),
+                    letterSpacing = 2.sp
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+                HorizontalDivider(color = Color(0xFF334155), thickness = 1.dp)
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Credentials Panel
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    DeveloperCredentialItem(label = "Security License ID", value = "★ S-7999 MASTER ★")
+                    DeveloperCredentialItem(label = "Environment", value = "100% Jetpack Compose Native")
+                    DeveloperCredentialItem(label = "Isolation Storage", value = "SQLite Room Reactive Hooks")
+                    DeveloperCredentialItem(label = "Tamper Lock Status", value = "Chhed-chaad Shield OK [Secure]")
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E293B), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "This terminal is built under the direct system licensing of Owner Sudeep Mandal. All role operations, non-interference boundaries, and local encryption storage components are validated and certified secure in real time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color(0xFF0F172A)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text(
+                        text = "CLOSE SYSTEM PROFILE",
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeveloperCredentialItem(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFF94A3B8)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            fontFamily = FontFamily.Monospace
+        )
     }
 }

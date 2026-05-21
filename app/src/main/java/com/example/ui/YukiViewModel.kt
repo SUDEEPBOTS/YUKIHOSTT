@@ -54,6 +54,18 @@ class YukiViewModel(application: Application) : AndroidViewModel(application) {
     var showSuccessMessage by mutableStateOf<String?>(null)
         private set
 
+    var isOnline by mutableStateOf(true)
+        private set
+
+    fun toggleOnlineState() {
+        isOnline = !isOnline
+        if (isOnline) {
+            triggerSuccess("🚀 Live Sync Engaged: Connected to YukiHost Central Cloud Console.")
+        } else {
+            triggerError("🔌 Local Mode Auto-Enabled: Disconnected from sync loop. SQLite local snapshot isolated.")
+        }
+    }
+
     init {
         checkTermsState()
         observeProfiles()
